@@ -46,6 +46,12 @@
 
 /* USER CODE BEGIN PV */
 
+const float target_rpm = 180.0f;
+const float kp = 2.0f;
+
+volatile float speed_error = 0.0f;
+volatile float pwm_output = 0.0f;
+
 volatile uint32_t encoder_count = 0;
 uint32_t previous_count = 0;
 volatile int32_t delta_count = 0;
@@ -111,7 +117,7 @@ int main(void)
 
   HAL_TIM_Base_Start_IT(&htim6);
 
-  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 400);
 
 
   /* USER CODE END 2 */
@@ -181,26 +187,32 @@ void SystemClock_Config(void)
 
 /* USER CODE BEGIN 4 */
 
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
-{
-    if (htim->Instance == TIM6)
-    {
-        encoder_count = __HAL_TIM_GET_COUNTER(&htim3);
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
+	if (htim->Instance == TIM6) {
+		encoder_count = __HAL_TIM_GET_COUNTER(&htim3);
+		delta_count = (int32_t)encoder_count - (int32_t)previous_count;
 
-        delta_count = (int32_t)encoder_count - (int32_t)previous_count;
+		if (delta_count > 32767) {
+			delta_count -= 65536;
+		} else if (delta_count < -32768) {
+			delta_count += 65536;
+		}
 
-        if (delta_count > 32767) {
-            delta_count -= 65536;
-        	}
-        else if (delta_count < -32768) {
-            delta_count += 65536;
-        }
+		rpm = -(delta_count / (CPR * DT)) * 60.0f;
+		previous_count = encoder_count;
+		speed_error = target_rpm - rpm;
+		pwm_output = kp * speed_error;
 
-        rpm = (delta_count / (CPR * DT)) * 60.0f;
+		if (pwm_output < 0.0f) {
+			pwm_output = 0.0f;
+		} else if (pwm_output > 1000.0f) {
+			pwm_output = 1000.0f;
+		}
 
-        previous_count = encoder_count;
-    }
+		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint32_t)pwm_output);
+	}
 }
+
 /* USER CODE END 4 */
 
 /**
