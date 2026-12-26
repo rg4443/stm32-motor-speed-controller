@@ -89,9 +89,11 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_TIM6_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
 
-  BSP_LED_Init(LED2);
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 100);
+  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
   HAL_TIM_Base_Start_IT(&htim6);
 
   /* USER CODE END 2 */
@@ -163,9 +165,16 @@ void SystemClock_Config(void)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
+    static uint32_t duty = 100;
+
     if (htim->Instance == TIM6)
     {
-        BSP_LED_Toggle(LED2);
+        duty += 400;
+
+        if (duty > 900)
+            duty = 100;
+
+        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, duty);
     }
 }
 
