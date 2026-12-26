@@ -18,7 +18,6 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "tim.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -45,21 +44,6 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
-const float target_rpm = 180.0f;
-const float kp = 2.0f;
-
-volatile float speed_error = 0.0f;
-volatile float pwm_output = 0.0f;
-
-volatile uint32_t encoder_count = 0;
-uint32_t previous_count = 0;
-volatile int32_t delta_count = 0;
-
-const float CPR = 617.4f;
-const float DT = 0.1f;
-
-volatile float rpm = 0.0f;
 
 /* USER CODE END PV */
 
@@ -103,22 +87,9 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
-  MX_TIM6_Init();
-  MX_TIM2_Init();
-  MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_3, GPIO_PIN_RESET);
-
-  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
-  HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
-
-  previous_count = __HAL_TIM_GET_COUNTER(&htim3);
-
-  HAL_TIM_Base_Start_IT(&htim6);
-
-  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 400);
-
+  BSP_LED_Init(LED2);
 
   /* USER CODE END 2 */
 
@@ -133,6 +104,12 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+
+	  BSP_LED_On(LED2);
+	  HAL_Delay(500);
+
+	  BSP_LED_Off(LED2);
+	  HAL_Delay(500);
 
   }
   /* USER CODE END 3 */
@@ -186,32 +163,6 @@ void SystemClock_Config(void)
 }
 
 /* USER CODE BEGIN 4 */
-
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
-	if (htim->Instance == TIM6) {
-		encoder_count = __HAL_TIM_GET_COUNTER(&htim3);
-		delta_count = (int32_t)encoder_count - (int32_t)previous_count;
-
-		if (delta_count > 32767) {
-			delta_count -= 65536;
-		} else if (delta_count < -32768) {
-			delta_count += 65536;
-		}
-
-		rpm = -(delta_count / (CPR * DT)) * 60.0f;
-		previous_count = encoder_count;
-		speed_error = target_rpm - rpm;
-		pwm_output = kp * speed_error;
-
-		if (pwm_output < 0.0f) {
-			pwm_output = 0.0f;
-		} else if (pwm_output > 1000.0f) {
-			pwm_output = 1000.0f;
-		}
-
-		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint32_t)pwm_output);
-	}
-}
 
 /* USER CODE END 4 */
 
