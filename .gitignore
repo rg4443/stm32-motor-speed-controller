@@ -1,0 +1,18 @@
+# Build artifacts
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+*.su
+*.cyclo
+
+# Local IDE artifacts
+.metadata/
+*.log
+
+# Local debug configuration
+*.launch
