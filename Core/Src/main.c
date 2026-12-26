@@ -46,6 +46,15 @@
 
 /* USER CODE BEGIN PV */
 
+volatile uint32_t encoder_count = 0;
+uint32_t previous_count = 0;
+volatile int32_t delta_count = 0;
+
+const float CPR = 617.4f;
+const float DT = 0.1f;
+
+volatile float rpm = 0.0f;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -90,13 +99,20 @@ int main(void)
   MX_GPIO_Init();
   MX_TIM6_Init();
   MX_TIM2_Init();
+  MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_RESET);
-
-  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 400);
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_3, GPIO_PIN_RESET);
 
   HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+  HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
+
+  previous_count = __HAL_TIM_GET_COUNTER(&htim3);
+
+  HAL_TIM_Base_Start_IT(&htim6);
+
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+
 
   /* USER CODE END 2 */
 
@@ -167,19 +183,24 @@ void SystemClock_Config(void)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-    static uint32_t duty = 100;
-
     if (htim->Instance == TIM6)
     {
-        duty += 400;
+        encoder_count = __HAL_TIM_GET_COUNTER(&htim3);
 
-        if (duty > 900)
-            duty = 100;
+        delta_count = (int32_t)encoder_count - (int32_t)previous_count;
 
-        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, duty);
+        if (delta_count > 32767) {
+            delta_count -= 65536;
+        	}
+        else if (delta_count < -32768) {
+            delta_count += 65536;
+        }
+
+        rpm = (delta_count / (CPR * DT)) * 60.0f;
+
+        previous_count = encoder_count;
     }
 }
-
 /* USER CODE END 4 */
 
 /**
