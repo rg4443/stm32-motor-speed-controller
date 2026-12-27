@@ -16,3 +16,6 @@ Release/
 
 # Local debug configuration
 *.launch
+
+# Firmware backups
+*.bak
