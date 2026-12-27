@@ -47,8 +47,10 @@
 /* USER CODE BEGIN PV */
 
 const float target_rpm = 180.0f;
-const float kp = 2.0f;
+const float kp = 5.0f;
+const float ki = 8.0f;
 
+volatile float integral = 0.0f;
 volatile float speed_error = 0.0f;
 volatile float pwm_output = 0.0f;
 
@@ -60,6 +62,13 @@ const float CPR = 617.4f;
 const float DT = 0.1f;
 
 volatile float rpm = 0.0f;
+
+volatile uint32_t disturbance = 0;
+volatile uint32_t applied_pwm = 0;
+
+volatile uint32_t sample_count = 0;
+volatile float rpm_log[301];
+volatile uint32_t pwm_log[301];
 
 /* USER CODE END PV */
 
@@ -110,14 +119,14 @@ int main(void)
 
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_3, GPIO_PIN_RESET);
 
+  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+
   HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
   HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL);
 
   previous_count = __HAL_TIM_GET_COUNTER(&htim3);
 
   HAL_TIM_Base_Start_IT(&htim6);
-
-  __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 400);
 
 
   /* USER CODE END 2 */
@@ -131,7 +140,6 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-
     /* USER CODE BEGIN 3 */
 
   }
@@ -189,6 +197,14 @@ void SystemClock_Config(void)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	if (htim->Instance == TIM6) {
+		++sample_count;
+
+		if (sample_count >= 100 && sample_count < 200) {
+			disturbance = 100;
+		} else {
+			disturbance = 0;
+		}
+
 		encoder_count = __HAL_TIM_GET_COUNTER(&htim3);
 		delta_count = (int32_t)encoder_count - (int32_t)previous_count;
 
@@ -200,8 +216,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 
 		rpm = -(delta_count / (CPR * DT)) * 60.0f;
 		previous_count = encoder_count;
+
 		speed_error = target_rpm - rpm;
-		pwm_output = kp * speed_error;
+
+		float proportional = kp * speed_error;
+		float next_integral = integral + (ki * speed_error * DT);
+		float next_output = proportional + next_integral;
+
+		if (!((next_output > 1000.0f && speed_error > 0.0f) || (next_output < 0.0f && speed_error < 0.0f))) {
+			integral = next_integral;
+		}
+
+		pwm_output = next_output;
 
 		if (pwm_output < 0.0f) {
 			pwm_output = 0.0f;
@@ -209,7 +235,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 			pwm_output = 1000.0f;
 		}
 
-		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint32_t)pwm_output);
+		if (pwm_output > disturbance) {
+			applied_pwm = (uint32_t)(pwm_output - disturbance);
+		} else {
+			applied_pwm = 0;
+		}
+
+		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, applied_pwm);
+
+		if (sample_count <= 300) {
+			rpm_log[sample_count] = rpm;
+			pwm_log[sample_count] = applied_pwm;
+		}
 	}
 }
 
